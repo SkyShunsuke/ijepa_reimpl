@@ -14,7 +14,7 @@ import yaml
 
 import submitit
 
-from src.train import main as app_main
+from src.train import main as pretrain_main
 
 logging.basicConfig(stream=sys.stdout, level=logging.INFO)
 logger = logging.getLogger()
@@ -65,7 +65,7 @@ class Trainer:
             pp.pprint(params)
 
         resume_preempt = False if load_model is None else load_model
-        app_main(args=params, resume_preempt=resume_preempt)
+        pretrain_main(args=params, resume_preempt=resume_preempt)
 
     def checkpoint(self):
         fb_trainer = Trainer(self.fname, True)

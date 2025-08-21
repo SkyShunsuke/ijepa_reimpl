@@ -15,6 +15,7 @@ from src.utils.schedulers import (
     WarmupCosineSchedule,
     CosineWDSchedule)
 from src.utils.tensors import trunc_normal_
+from src.lars import LARS
 
 logging.basicConfig(stream=sys.stdout, level=logging.INFO)
 logger = logging.getLogger()
@@ -103,20 +104,24 @@ def init_model(
     logger.info(encoder)
     return encoder, predictor
 
+def init_opt_probing(
+    head,
+    optimizer_name="lars",
+    start_lr=0.001,
+    wd=0.000001
+):
+    param_groups = {
+        'params': (p for n, p in head.named_parameters())
+    }
+    if optimizer_name == "lars":
+        optimizer = LARS(head.parameters(), lr=start_lr, weight_decay=wd)
+    elif optimizer_name == "adamw":
+        optimizer = torch.optim.AdamW(head.parameters(), lr=start_lr, weight_decay=wd)
+    return optimizer
 
 def init_opt(
     encoder,
     predictor,
-    iterations_per_epoch,
-    start_lr,
-    ref_lr,
-    warmup,
-    num_epochs,
-    wd=1e-6,
-    final_wd=1e-6,
-    final_lr=0.0,
-    use_bfloat16=False,
-    ipe_scale=1.25
 ):
     param_groups = [
         {
@@ -135,22 +140,10 @@ def init_opt(
                        if ('bias' in n) or (len(p.shape) == 1)),
             'WD_exclude': True,
             'weight_decay': 0
-        }
+        },
     ]
 
     logger.info('Using AdamW')
-    optimizer = torch.optim.AdamW(param_groups)
-    scheduler = WarmupCosineSchedule(
-        optimizer,
-        warmup_steps=int(warmup*iterations_per_epoch),
-        start_lr=start_lr,
-        ref_lr=ref_lr,
-        final_lr=final_lr,
-        T_max=int(ipe_scale*num_epochs*iterations_per_epoch))
-    wd_scheduler = CosineWDSchedule(
-        optimizer,
-        ref_wd=wd,
-        final_wd=final_wd,
-        T_max=int(ipe_scale*num_epochs*iterations_per_epoch))
-    scaler = torch.cuda.amp.GradScaler() if use_bfloat16 else None
-    return optimizer, scaler, scheduler, wd_scheduler
+    optimizer = torch.optim.AdamW(param_groups, fused=True)
+    scaler = None
+    return optimizer, scaler 

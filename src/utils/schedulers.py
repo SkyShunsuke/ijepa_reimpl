@@ -44,6 +44,21 @@ class WarmupCosineSchedule(object):
 
         return new_lr
 
+class StepDecaySchedule(object):
+    def __init__(self, optimizer, step_size, gamma):
+        self.optimizer = optimizer
+        self.step_size = step_size
+        self.gamma = gamma
+        self._step = 0
+
+    def step(self):
+        self._step += 1
+        if self._step % self.step_size == 0:
+            for group in self.optimizer.param_groups:
+                group['lr'] *= self.gamma
+        
+        new_lr = self.optimizer.param_groups[0]['lr']
+        return new_lr
 
 class CosineWDSchedule(object):
 

@@ -1,0 +1,1 @@
+python /home/acg17237wy/projects/ijepa/results/zero_to_fp32.py /home/acg17237wy/projects/ijepa/results /home/acg17237wy/projects/ijepa/results --tag jepa_latest

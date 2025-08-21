@@ -13,9 +13,17 @@ import pprint
 import yaml
 
 from src.utils.distributed import init_distributed
-from src.train import main as app_main
+from src.train import main as pretrain_main
+from src.linear_probing import main as linear_probe_main
+from src.evaluation import main as eval_main
+
+import deepspeed
 
 parser = argparse.ArgumentParser()
+parser = deepspeed.add_config_arguments(parser)
+parser.add_argument(
+    '--task', type=str, choices=['pretrain', 'linear_probe', 'eval'], default='pretrain',
+    help='which mode to run')
 parser.add_argument(
     '--fname', type=str,
     help='name of config file to load',
@@ -23,43 +31,49 @@ parser.add_argument(
 parser.add_argument(
     '--devices', type=str, nargs='+', default=['cuda:0'],
     help='which devices to use on local machine')
-
+parser.add_argument('--local_rank', type=int, default=-1,
+                    help='local rank passed from deepspeed launcher')
 
 def process_main(rank, fname, world_size, devices):
-    import os
-    os.environ['CUDA_VISIBLE_DEVICES'] = str(devices[rank].split(':')[-1])
+    
+    import torch
+    if args.local_rank >= 0:
+        torch.cuda.set_device(args.local_rank)
 
     import logging
-    logging.basicConfig()
-    logger = logging.getLogger()
+    logging.basicConfig(level=logging.INFO)
+    logger = logging.getLogger(__name__)
+    
+    
     if rank == 0:
-        logger.setLevel(logging.INFO)
+        logger.info(f'Using devices: {devices}')
     else:
         logger.setLevel(logging.ERROR)
-
-    logger.info(f'called-params {fname}')
 
     # -- load script params
     params = None
     with open(fname, 'r') as y_file:
         params = yaml.load(y_file, Loader=yaml.FullLoader)
-        logger.info('loaded params...')
         pp = pprint.PrettyPrinter(indent=4)
         pp.pprint(params)
 
-    world_size, rank = init_distributed(rank_and_world_size=(rank, world_size))
-    logger.info(f'Running... (rank: {rank}/{world_size})')
-    app_main(args=params)
-
-
+    # world_size, rank = init_distributed(rank_and_world_size=(rank, world_size))
+    params['local_rank'] = rank
+    params['world_size'] = world_size
+    
+    if args.task == "pretrain":
+        pretrain_main(args=params)
+    elif args.task == "linear_probe":
+        linear_probe_main(args=params)
+    elif args.task == "eval":
+        eval_main(args=params)
+    else:
+        pass    
+    
 if __name__ == '__main__':
     args = parser.parse_args()
 
     num_gpus = len(args.devices)
-    mp.set_start_method('spawn')
-
-    for rank in range(num_gpus):
-        mp.Process(
-            target=process_main,
-            args=(rank, args.fname, num_gpus, args.devices)
-        ).start()
+    process_main(
+        args.local_rank, args.fname, num_gpus, args.devices
+    )

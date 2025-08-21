@@ -33,7 +33,8 @@ def make_imagenet1k(
     training=True,
     copy_data=False,
     drop_last=True,
-    subset_file=None
+    subset_file=None,
+    index_targets=False
 ):
     dataset = ImageNet(
         root=root_path,
@@ -41,7 +42,7 @@ def make_imagenet1k(
         transform=transform,
         train=training,
         copy_data=copy_data,
-        index_targets=False)
+        index_targets=index_targets)
     if subset_file is not None:
         dataset = ImageNetSubset(dataset, subset_file)
     logger.info('ImageNet dataset created')
